@@ -387,13 +387,15 @@ export class RankingAlgorithm {
     const torrentTitle = this.normalizeForMatching(torrent.title, characterReplacements);
     const requestTitle = this.normalizeForMatching(audiobook.title, characterReplacements);
 
-    // Parse authors from RAW string first (preserving commas for splitting)
-    // Then normalize individual authors for matching
-    const requestAuthorRaw = audiobook.author.toLowerCase().replace(/\s+/g, ' ').trim();
-    const parsedAuthors = requestAuthorRaw
-      .split(/,|&| and | - /)
-      .map(a => a.trim())
-      .filter(a => a.length > 2 && !['translator', 'narrator'].includes(a));
+  // Parse authors from RAW string first (preserving original case so
+// normalizeForMatching's CamelCase splitter can still detect boundaries
+// in surnames like "McFadden" — lowercasing first destroys that signal
+// and causes a mismatch against the torrent-title side of the comparison)
+const requestAuthorOriginalCase = audiobook.author.replace(/\s+/g, ' ').trim();
+const parsedAuthors = requestAuthorOriginalCase
+  .split(/,|&| and | - /)
+  .map(a => a.trim())
+  .filter(a => a.length > 2 && !['translator', 'narrator'].includes(a.toLowerCase()));
 
     // Normalize parsed authors for matching (handles CamelCase in author names)
     const normalizedAuthors = parsedAuthors.map(a => this.normalizeForMatching(a, characterReplacements));
