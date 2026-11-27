@@ -29,6 +29,7 @@ interface User {
   autoApproveRequests: boolean | null;
   interactiveSearchAccess: boolean | null;
   downloadAccess: boolean | null;
+  ebookDestinationPath: string | null;
   hasLoginToken: boolean;
   _count: {
     requests: number;
@@ -199,6 +200,10 @@ function AdminUsersPageContent() {
     '/api/admin/settings/download-access',
     authenticatedFetcher
   );
+  const { data: globalSettingsData } = useSWR(
+    '/api/admin/settings',
+    authenticatedFetcher
+  );
   const [editDialog, setEditDialog] = useState<{
     isOpen: boolean;
     user: User | null;
@@ -342,6 +347,31 @@ function AdminUsersPageContent() {
       setGlobalDownloadAccess(!newValue);
       const errorMsg = err instanceof Error ? err.message : 'Failed to update download access setting';
       toast.error(errorMsg);
+    }
+  };
+
+  const handleUserEbookDestinationSave = async (user: User, newValue: string | null) => {
+    const previousUsers = data?.users || [];
+    const optimisticUsers = previousUsers.map((u: User) =>
+      u.id === user.id ? { ...u, ebookDestinationPath: newValue } : u
+    );
+    mutate({ users: optimisticUsers }, false);
+    try {
+      await fetchJSON(`/api/admin/users/${user.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ role: user.role, ebookDestinationPath: newValue }),
+      });
+      toast.success(
+        newValue
+          ? `Ebook destination set to ${newValue} for ${user.plexUsername}`
+          : `Ebook destination cleared for ${user.plexUsername} (using global path)`
+      );
+      mutate();
+    } catch (err) {
+      mutate({ users: previousUsers }, false);
+      const errorMsg = err instanceof Error ? err.message : 'Failed to update ebook destination';
+      toast.error(errorMsg);
+      throw err;
     }
   };
 
@@ -996,6 +1026,7 @@ function AdminUsersPageContent() {
           globalAutoApprove={globalAutoApprove}
           globalInteractiveSearch={globalInteractiveSearch}
           globalDownloadAccess={globalDownloadAccess}
+          globalMediaDir={globalSettingsData?.mediaDir || '/media/audiobooks'}
           generatedToken={generatedToken}
           onToggleAutoApprove={(user, newValue) => {
             handleUserAutoApproveToggle(user as User, newValue);
@@ -1009,6 +1040,9 @@ function AdminUsersPageContent() {
           onToggleToken={(user, newValue) => {
             handleToggleToken(user, newValue);
           }}
+          onSaveEbookDestination={(user, newValue) =>
+            handleUserEbookDestinationSave(user as User, newValue)
+          }
         />
       </div>
     </div>

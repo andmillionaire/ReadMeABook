@@ -43,6 +43,16 @@ export async function POST(
     try {
       const { asin } = await params;
 
+      // Standalone ebook requests ("ebook only") intentionally bypass the
+      // library-availability gate below. Body is optional for backward compatibility.
+      let standalone = false;
+      try {
+        const body = await req.json();
+        standalone = body?.standalone === true;
+      } catch {
+        // No body sent — legacy sidecar behaviour
+      }
+
       if (!asin || asin.length !== 10) {
         return NextResponse.json(
           { error: 'Valid ASIN is required' },
@@ -119,7 +129,7 @@ export async function POST(
 
       const isAvailable = !!availableRequest || !!plexMatch;
 
-      if (!isAvailable) {
+      if (!isAvailable && !standalone) {
         return NextResponse.json(
           { error: 'Audiobook must be available in your library before requesting an ebook' },
           { status: 400 }

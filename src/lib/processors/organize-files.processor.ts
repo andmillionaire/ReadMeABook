@@ -6,6 +6,7 @@
 import { OrganizeFilesPayload, getJobQueueService } from '../services/job-queue.service';
 import { prisma } from '../db';
 import { getFileOrganizer } from '../utils/file-organizer';
+import { resolveEbookDestination } from '../utils/ebook-destination';
 import { RMABLogger } from '../utils/logger';
 import { getLibraryService } from '../services/library';
 import { getConfigService } from '../services/config.service';
@@ -36,7 +37,7 @@ export async function processOrganizeFiles(payload: OrganizeFilesPayload): Promi
     const request = await prisma.request.findUnique({
       where: { id: requestId },
       include: {
-        user: { select: { plexUsername: true } },
+        user: { select: { plexUsername: true, ebookDestinationPath: true } },
       },
     });
 
@@ -574,7 +575,12 @@ export async function processOrganizeFiles(payload: OrganizeFilesPayload): Promi
  */
 async function processEbookOrganization(
   payload: OrganizeFilesPayload,
-  request: { id: string; userId: string; type: string; user: { plexUsername: string | null } },
+  request: {
+    id: string;
+    userId: string;
+    type: string;
+    user: { plexUsername: string | null; ebookDestinationPath?: string | null };
+  },
   logger: RMABLogger
 ): Promise<any> {
   const { requestId, audiobookId, downloadPath, jobId, cleanupSource } = payload;
@@ -711,7 +717,14 @@ async function processEbookOrganization(
   logger.info(`Download source: ${downloadHistory?.downloadClient || 'unknown'} (indexer download: ${isIndexerDownload})`);
 
   // Get file organizer and ebook-specific template (falls back to audiobook template)
-  const organizer = await getFileOrganizer();
+  // Per-user ebook destination overrides the global media_dir when set (null = global).
+  const ebookDestination = resolveEbookDestination(request.user);
+  if (ebookDestination) {
+    logger.info(
+      `Using per-user ebook destination for ${request.user.plexUsername || request.userId}: ${ebookDestination}`
+    );
+  }
+  const organizer = await getFileOrganizer(ebookDestination);
   const ebookTemplateConfig = await prisma.configuration.findUnique({
     where: { key: 'ebook_path_template' },
   });

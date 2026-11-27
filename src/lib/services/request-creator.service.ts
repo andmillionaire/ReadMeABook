@@ -14,7 +14,9 @@ import { findPlexMatch } from '@/lib/utils/audiobook-matcher';
 import { getAudibleService } from '@/lib/integrations/audible.service';
 import { RMABLogger } from '@/lib/utils/logger';
 import { shouldSkipAutoSearch } from '@/lib/utils/release-date';
-import { seedAsin, getSiblingAsins } from '@/lib/services/works.service';
+import { seedAsin } from '@/lib/services/works.service';
+import { checkIgnoreList } from '@/lib/services/ignore-list.service';
+import { createEbookRequestForUser } from '@/lib/services/ebook-request-creator.service';
 
 const logger = RMABLogger.create('RequestCreator');
 
@@ -27,15 +29,23 @@ export interface CreateRequestInput {
   coverArtUrl?: string;
 }
 
+export type RequestMediaType = 'audiobook' | 'ebook' | 'both';
+
 export interface CreateRequestOptions {
   skipAutoSearch?: boolean;
   /** When true, skip the per-user ignore list check (used for manual requests) */
   bypassIgnore?: boolean;
+  /**
+   * What to request. Default 'audiobook' preserves historical behaviour.
+   * 'ebook' = standalone ebook only (audiobook-availability checks skipped).
+   * 'both'  = audiobook request plus a linked ebook child request.
+   */
+  requestType?: RequestMediaType;
 }
 
 export type CreateRequestResult =
-  | { success: true; request: any }
-  | { success: false; reason: 'already_available' | 'being_processed' | 'duplicate' | 'user_not_found' | 'ignored'; message: string };
+  | { success: true; request: any; ebook?: { created: boolean; needsApproval?: boolean; message?: string } }
+  | { success: false; reason: 'already_available' | 'being_processed' | 'duplicate' | 'user_not_found' | 'ignored' | 'sources_disabled' | 'book_not_found'; message: string };
 
 /**
  * Create a request for a user, with full duplicate detection, library checks,
@@ -46,7 +56,10 @@ export async function createRequestForUser(
   audiobook: CreateRequestInput,
   options: CreateRequestOptions = {}
 ): Promise<CreateRequestResult> {
-  const { skipAutoSearch = false, bypassIgnore = false } = options;
+  const { skipAutoSearch = false, bypassIgnore = false, requestType = 'audiobook' } = options;
+  // Ebook-only requests deliberately skip audiobook availability/duplicate gates:
+  // owning (or not owning) the audiobook must not block an ebook request.
+  const checkAudiobookGates = requestType !== 'ebook';
 
   // Check for existing active request (downloaded/available) for this ASIN
   const existingActiveRequest = await prisma.request.findFirst({
@@ -58,7 +71,7 @@ export async function createRequestForUser(
     },
   });
 
-  if (existingActiveRequest) {
+  if (checkAudiobookGates && existingActiveRequest) {
     const status = existingActiveRequest.status;
     return {
       success: false,
@@ -77,7 +90,7 @@ export async function createRequestForUser(
     narrator: audiobook.narrator,
   });
 
-  if (plexMatch) {
+  if (checkAudiobookGates && plexMatch) {
     return {
       success: false,
       reason: 'already_available',
@@ -188,7 +201,7 @@ export async function createRequestForUser(
     },
   });
 
-  if (existingRequest) {
+  if (checkAudiobookGates && existingRequest) {
     const canReRequest = ['failed', 'warn', 'cancelled'].includes(existingRequest.status);
     if (!canReRequest) {
       return {
@@ -212,11 +225,31 @@ export async function createRequestForUser(
     },
   });
 
-  if (anyActiveRequest && anyActiveRequest.userId !== userId) {
+  if (checkAudiobookGates && anyActiveRequest && anyActiveRequest.userId !== userId) {
     return {
       success: false,
       reason: 'being_processed',
       message: 'This audiobook is already being requested by another user',
+    };
+  }
+
+  // Ebook-only: create a standalone ebook request (no parent) and return.
+  if (requestType === 'ebook') {
+    const ebookResult = await createEbookRequestForUser({
+      userId,
+      audiobookId: audiobookRecord.id,
+      parentRequestId: null,
+    });
+
+    if (!ebookResult.success) {
+      const reason = ebookResult.reason === 'duplicate' ? 'duplicate' : ebookResult.reason;
+      return { success: false, reason, message: ebookResult.message };
+    }
+
+    return {
+      success: true,
+      request: ebookResult.request,
+      ebook: { created: true, needsApproval: ebookResult.needsApproval },
     };
   }
 
@@ -324,36 +357,31 @@ export async function createRequestForUser(
     });
   }
 
-  return { success: true, request: newRequest };
-}
+  // 'both': create the linked ebook child now. Linking it to this request means the
+  // post-organization auto-grab finds it via parentRequestId and will not duplicate it.
+  if (requestType === 'both') {
+    const ebookResult = await createEbookRequestForUser({
+      userId,
+      audiobookId: audiobookRecord.id,
+      parentRequestId: newRequest.id,
+    });
 
-/**
- * Check if an ASIN (or any of its sibling ASINs via the works table)
- * is on the user's ignore list. Returns true if the book should be blocked.
- */
-async function checkIgnoreList(userId: string, asin: string): Promise<boolean> {
-  // Direct check: is this exact ASIN ignored?
-  const directIgnore = await prisma.ignoredAudiobook.findUnique({
-    where: { userId_asin: { userId, asin } },
-  });
-  if (directIgnore) return true;
-
-  // Works-system expansion: check sibling ASINs
-  try {
-    const siblingMap = await getSiblingAsins([asin]);
-    const siblings = siblingMap.get(asin);
-    if (siblings && siblings.length > 0) {
-      const siblingIgnore = await prisma.ignoredAudiobook.findFirst({
-        where: {
-          userId,
-          asin: { in: siblings },
-        },
-      });
-      if (siblingIgnore) return true;
+    if (!ebookResult.success) {
+      // Never fail the audiobook request because the ebook companion could not be created
+      logger.warn(`Ebook companion not created for request ${newRequest.id}: ${ebookResult.message}`);
+      return {
+        success: true,
+        request: newRequest,
+        ebook: { created: false, message: ebookResult.message },
+      };
     }
-  } catch {
-    // Works expansion is best-effort — if it fails, only direct check applies
+
+    return {
+      success: true,
+      request: newRequest,
+      ebook: { created: true, needsApproval: ebookResult.needsApproval },
+    };
   }
 
-  return false;
+  return { success: true, request: newRequest };
 }

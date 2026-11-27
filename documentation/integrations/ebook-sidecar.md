@@ -3,7 +3,40 @@
 **Status:** ✅ Implemented | First-class ebook requests with multi-source support (Anna's Archive + Indexer Search)
 
 ## Overview
-Ebooks are first-class citizens in RMAB, with their own request type, tracking, and UI representation. When an audiobook request completes, an ebook request is automatically created (if a source is enabled). Supports multiple sources: Anna's Archive (direct HTTP) and Indexer Search (via Prowlarr with ebook categories).
+Ebooks are first-class citizens in RMAB, with their own request type, tracking, and UI representation. Ebook requests are created three ways: automatically after an audiobook request completes (sidecar), explicitly as **ebook-only** (no parent), or alongside an audiobook via **both**. Supports multiple sources: Anna's Archive (direct HTTP) and Indexer Search (via Prowlarr with ebook categories).
+
+## Request Types (audiobook / ebook / both)
+
+Selected per request on the book details modal (`RequestTypeSelector`), sent as `requestType` to `POST /api/requests`.
+
+| requestType | Creates | parentRequestId | Notes |
+|-------------|---------|-----------------|-------|
+| `audiobook` (default) | audiobook request | n/a | Unchanged legacy behaviour |
+| `ebook` | ebook request only | `null` | **Audiobook availability/duplicate gates are skipped** — not owning (or owning) the audiobook must not block an ebook request |
+| `both` | audiobook + ebook | audiobook request id | Child is linked so post-organization auto-grab de-dupes via `parentRequestId` and does not double-create |
+
+- **Service:** `createRequestForUser(userId, input, { requestType })` → `src/lib/services/request-creator.service.ts`
+- **Ebook creation (shared):** `createEbookRequestForUser({ userId, audiobookId, parentRequestId })` → `src/lib/services/ebook-request-creator.service.ts`
+- **Gate flag:** `checkAudiobookGates = requestType !== 'ebook'` guards the 4 audiobook-only early returns
+- **`both` is non-fatal:** if the ebook companion fails, the audiobook request still succeeds (`result.ebook.created === false`)
+- **Standalone via admin route:** `POST /api/audiobooks/[asin]/fetch-ebook` accepts `{ standalone: true }` to bypass the library-availability check (body optional; omitted = legacy sidecar behaviour)
+- **UI gating:** ebook/both options disabled when no ebook source is enabled (`ebookStatus.ebookSourcesEnabled`)
+
+## Per-User Ebook Destination
+
+Routes each user's ebooks to a different folder (e.g. separate Calibre-Web/Send-to-Kindle instances per household member).
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `User.ebookDestinationPath` | `String?` (`ebook_destination_path`) | `null` = use global `media_dir`; else absolute path **inside the container** |
+
+- **Applies to ebook organization only** — audiobooks always use `media_dir`
+- **Resolution:** `resolveEbookDestination(user)` → `getFileOrganizer(override)` in the ebook branch of `organize-files.processor.ts`
+- **Validation:** `validateEbookDestinationPath()` — absolute path required, rejects `..` segments, NUL bytes, non-strings; empty/whitespace → `null`
+- **Admin UI:** Users → permissions modal → "Ebook Destination" (`EbookDestinationRow`); placeholder shows the inherited global `media_dir`
+- **API:** `PUT /api/admin/users/[id]` accepts `ebookDestinationPath` (string | null)
+- **Requires a bind mount** for the target path on the RMAB container, otherwise organization fails at write time
+- **Utils:** `src/lib/utils/ebook-destination.ts`
 
 ## Key Details
 
@@ -223,17 +256,21 @@ Search: https://annas-archive.gl/search?q=Title+Author&ext=epub&lang=en
 - `src/lib/processors/organize-files.processor.ts` (ebook branch)
 
 **Services:**
+- `src/lib/services/ebook-request-creator.service.ts` - Shared ebook request creation (standalone + linked)
 - `src/lib/services/ebook-scraper.ts` - Anna's Archive scraping
 - `src/lib/services/job-queue.service.ts` (ebook job types)
 
 **Utils:**
-- `src/lib/utils/file-organizer.ts` (`organizeEbook` method)
+- `src/lib/utils/ebook-destination.ts` (per-user destination validation/resolution)
+- `src/lib/utils/file-organizer.ts` (`organizeEbook` method, `getFileOrganizer(mediaDirOverride?)`)
 - `src/lib/utils/ranking-algorithm.ts` (`rankEbookTorrents` function)
 - `src/lib/utils/indexer-grouping.ts` (supports `'ebook'` type)
 - `src/lib/utils/epub-fixer.ts` (Kindle EPUB compatibility fixes)
 
 **UI:**
 - `src/components/requests/RequestCard.tsx` (ebook badge)
+- `src/components/audiobooks/RequestTypeSelector.tsx` (audiobook/ebook/both selector)
+- `src/components/admin/users/EbookDestinationRow.tsx` (per-user destination input)
 
 **Delete:**
 - `src/lib/services/request-delete.service.ts` (ebook-specific logic)

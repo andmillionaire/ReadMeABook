@@ -18,6 +18,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { InteractiveTorrentSearchModal } from '@/components/requests/InteractiveTorrentSearchModal';
 import { ReportIssueModal } from '@/components/audiobooks/ReportIssueModal';
+import RequestTypeSelector, { type RequestType } from '@/components/audiobooks/RequestTypeSelector';
 import { ManualImportBrowser } from '@/components/audiobooks/ManualImportBrowser';
 import { FolderArrowDownIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { EyeSlashIcon as EyeSlashSolidIcon } from '@heroicons/react/24/solid';
@@ -88,9 +89,10 @@ export function AudiobookDetailsModal({
   const { squareCovers } = usePreferences();
   const { audiobook, audibleBaseUrl, isLoading, error } = useAudiobookDetails(isOpen ? asin : null);
   const { createRequest, isLoading: isRequesting } = useCreateRequest();
-  const { ebookStatus, revalidate: revalidateEbookStatus } = useEbookStatus(isOpen && isAvailable ? asin : null);
+  const { ebookStatus, revalidate: revalidateEbookStatus } = useEbookStatus(isOpen ? asin : null);
   const { downloadAvailable, requestId } = useDownloadStatus(isOpen ? asin : null);
   const { fetchEbook, isLoading: isFetchingEbook } = useFetchEbookByAsin();
+  const [requestType, setRequestType] = useState<RequestType>('audiobook');
 
   const { isIgnored, ignoredId, isLoading: isLoadingIgnore } = useIsIgnored(isOpen ? asin : null);
   const { addIgnore, removeIgnore } = useToggleIgnore();
@@ -147,10 +149,17 @@ export function AudiobookDetailsModal({
     }
 
     try {
-      await createRequest(audiobook);
+      await createRequest(audiobook, { requestType });
       setLocalRequestStatus('pending');
       onStatusChange?.('pending');
-      showNotification('Request created!');
+      revalidateEbookStatus();
+      showNotification(
+        requestType === 'ebook'
+          ? 'Ebook request created!'
+          : requestType === 'both'
+            ? 'Audiobook + ebook requests created!'
+            : 'Request created!'
+      );
       setTimeout(onClose, 1500);
       onRequestSuccess?.();
     } catch (err) {
@@ -646,6 +655,13 @@ export function AudiobookDetailsModal({
                     In Your Library
                   </button>
                 ) : status.canRequest ? (
+                  <div className="space-y-2">
+                    <RequestTypeSelector
+                      value={requestType}
+                      onChange={setRequestType}
+                      ebookSourcesEnabled={ebookStatus?.ebookSourcesEnabled ?? false}
+                      disabled={isRequesting || !user}
+                    />
                   <button
                     onClick={handleRequest}
                     disabled={isRequesting || !user}
@@ -659,8 +675,9 @@ export function AudiobookDetailsModal({
                         </svg>
                         Requesting...
                       </span>
-                    ) : !user ? 'Sign in to Request' : 'Request Audiobook'}
+                    ) : !user ? 'Sign in to Request' : requestType === 'ebook' ? 'Request Ebook' : requestType === 'both' ? 'Request Both' : 'Request Audiobook'}
                   </button>
+                  </div>
                 ) : (
                   <button
                     disabled

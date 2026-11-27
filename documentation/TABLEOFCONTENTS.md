@@ -57,6 +57,8 @@
 - **Ebook ranking algorithm (unified with audiobooks)** → [phase3/ranking-algorithm.md](phase3/ranking-algorithm.md#ebook-torrent-ranking)
 - **Direct HTTP downloads from Anna's Archive** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md)
 - **Ebook delete behavior (files only, torrents seed)** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md#delete-behavior)
+- **Request types (audiobook / ebook / both), ebook-only requests** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md#request-types-audiobook--ebook--both)
+- **Per-user ebook destination (split libraries / Send-to-Kindle targets)** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md#per-user-ebook-destination)
 - **Ebook settings (3-section UI)** → [settings-pages.md](settings-pages.md#e-book-sidecar)
 - **Indexer categories (audiobook/ebook tabs)** → [settings-pages.md](settings-pages.md#indexer-categories-tabbed)
 

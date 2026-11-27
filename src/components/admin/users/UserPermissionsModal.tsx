@@ -7,6 +7,7 @@
 
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
+import EbookDestinationRow from '@/components/admin/users/EbookDestinationRow';
 
 interface UserPermissionsUser {
   id: string;
@@ -17,6 +18,7 @@ interface UserPermissionsUser {
   autoApproveRequests: boolean | null;
   interactiveSearchAccess: boolean | null;
   downloadAccess: boolean | null;
+  ebookDestinationPath: string | null;
   hasLoginToken: boolean;
 }
 
@@ -27,11 +29,13 @@ interface UserPermissionsModalProps {
   globalAutoApprove: boolean;
   globalInteractiveSearch: boolean;
   globalDownloadAccess: boolean;
+  globalMediaDir: string;
   generatedToken: string | null;
   onToggleAutoApprove: (user: UserPermissionsUser, newValue: boolean) => void;
   onToggleInteractiveSearch: (user: UserPermissionsUser, newValue: boolean) => void;
   onToggleDownloadAccess: (user: UserPermissionsUser, newValue: boolean) => void;
   onToggleToken: (user: UserPermissionsUser, newValue: boolean) => void;
+  onSaveEbookDestination: (user: UserPermissionsUser, newValue: string | null) => Promise<void> | void;
 }
 
 interface PermissionToggleProps {
@@ -167,11 +171,13 @@ export function UserPermissionsModal({
   globalAutoApprove,
   globalInteractiveSearch,
   globalDownloadAccess,
+  globalMediaDir,
   generatedToken,
   onToggleAutoApprove,
   onToggleInteractiveSearch,
   onToggleDownloadAccess,
   onToggleToken,
+  onSaveEbookDestination,
 }: UserPermissionsModalProps) {
   if (!user) return null;
 
@@ -279,6 +285,13 @@ export function UserPermissionsModal({
               )}
               description="When enabled, this user can download audiobook files directly"
               onToggle={() => onToggleDownloadAccess(user, !downloadValue)}
+            />
+
+            {/* Per-User Ebook Destination */}
+            <EbookDestinationRow
+              value={user.ebookDestinationPath}
+              globalMediaDir={globalMediaDir}
+              onSave={(newValue) => onSaveEbookDestination(user, newValue)}
             />
 
             {/* Login Token */}

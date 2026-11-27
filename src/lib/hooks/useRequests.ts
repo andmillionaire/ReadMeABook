@@ -174,7 +174,10 @@ export function useCreateRequest() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const createRequest = async (audiobook: Audiobook, options?: { skipAutoSearch?: boolean }) => {
+  const createRequest = async (
+    audiobook: Audiobook,
+    options?: { skipAutoSearch?: boolean; requestType?: 'audiobook' | 'ebook' | 'both' }
+  ) => {
     if (!accessToken) {
       throw new Error('Not authenticated');
     }
@@ -189,7 +192,7 @@ export function useCreateRequest() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ audiobook }),
+        body: JSON.stringify({ audiobook, requestType: options?.requestType ?? 'audiobook' }),
       });
 
       const data = await response.json();
@@ -629,7 +632,7 @@ export function useFetchEbookByAsin() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchEbook = async (asin: string) => {
+  const fetchEbook = async (asin: string, options?: { standalone?: boolean }) => {
     if (!accessToken) {
       throw new Error('Not authenticated');
     }
@@ -640,6 +643,8 @@ export function useFetchEbookByAsin() {
     try {
       const response = await fetchWithAuth(`/api/audiobooks/${asin}/fetch-ebook`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ standalone: options?.standalone === true }),
       });
 
       const data = await response.json();

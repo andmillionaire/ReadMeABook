@@ -25,6 +25,8 @@ const CreateRequestSchema = z.object({
     releaseDate: z.string().optional(),
     rating: z.number().nullable().optional(),
   }),
+  // 'audiobook' (default) preserves previous behaviour for existing clients
+  requestType: z.enum(['audiobook', 'ebook', 'both']).optional().default('audiobook'),
 });
 
 /**
@@ -42,7 +44,7 @@ export async function POST(request: NextRequest) {
       }
 
       const body = await req.json();
-      const { audiobook } = CreateRequestSchema.parse(body);
+      const { audiobook, requestType } = CreateRequestSchema.parse(body);
 
       const skipAutoSearch = req.nextUrl.searchParams.get('skipAutoSearch') === 'true';
 
@@ -53,7 +55,7 @@ export async function POST(request: NextRequest) {
         narrator: audiobook.narrator,
         description: audiobook.description,
         coverArtUrl: audiobook.coverArtUrl,
-      }, { skipAutoSearch, bypassIgnore: true });
+      }, { skipAutoSearch, bypassIgnore: true, requestType });
 
       if (!result.success) {
         const statusMap: Record<string, { error: string; status: number }> = {
@@ -62,6 +64,8 @@ export async function POST(request: NextRequest) {
           duplicate: { error: 'DuplicateRequest', status: 409 },
           user_not_found: { error: 'UserNotFound', status: 404 },
           ignored: { error: 'Ignored', status: 409 },
+          sources_disabled: { error: 'EbookSourcesDisabled', status: 409 },
+          book_not_found: { error: 'BookNotFound', status: 404 },
         };
         const mapped = statusMap[result.reason] || { error: 'RequestError', status: 500 };
         return NextResponse.json(
@@ -73,6 +77,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         request: result.request,
+        requestType,
+        ebook: result.ebook,
       }, { status: 201 });
     } catch (error) {
       logger.error('Failed to create request', { error: error instanceof Error ? error.message : String(error) });

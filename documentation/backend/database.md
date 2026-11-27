@@ -19,6 +19,11 @@ PostgreSQL database storing users, audiobooks, requests, downloads, configuratio
     - `null` = Use global setting (Configuration.auto_approve_requests)
     - `true` = Always auto-approve this user's requests
     - `false` = Always require admin approval for this user's requests
+- **Per-user ebook destination:**
+  - `ebook_destination_path` (text, nullable, default null) - Where this user's ebooks are organized
+    - `null` = Use global `media_dir` configuration
+    - Set = Absolute path inside the container (requires a matching bind mount)
+    - Ebook organization only; audiobooks always use `media_dir`
 - **BookDate per-user preferences:**
   - `bookdate_library_scope` ('full'|'rated', default 'full') - Library scope for recommendations
   - `bookdate_custom_prompt` (text, optional, max 1000 chars) - Custom preferences for AI

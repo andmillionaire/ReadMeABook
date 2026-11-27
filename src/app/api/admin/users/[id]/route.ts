@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, requireAdmin, AuthenticatedRequest } from '@/lib/middleware/auth';
 import { prisma } from '@/lib/db';
 import { RMABLogger } from '@/lib/utils/logger';
+import { validateEbookDestinationPath } from '@/lib/utils/ebook-destination';
 
 const logger = RMABLogger.create('API.Admin.Users');
 
@@ -19,7 +20,7 @@ export async function PUT(
       try {
         const { id } = await params;
         const body = await request.json();
-        const { role, autoApproveRequests, interactiveSearchAccess, downloadAccess } = body;
+        const { role, autoApproveRequests, interactiveSearchAccess, downloadAccess, ebookDestinationPath } = body;
 
         // Validate role
         if (!role || (role !== 'user' && role !== 'admin')) {
@@ -127,8 +128,21 @@ export async function PUT(
           );
         }
 
+        // Validate ebookDestinationPath (optional; null/'' clears the override)
+        let normalizedEbookDestination: string | null | undefined;
+        if (ebookDestinationPath !== undefined) {
+          const validation = validateEbookDestinationPath(ebookDestinationPath);
+          if (!validation.ok) {
+            return NextResponse.json({ error: validation.error }, { status: 400 });
+          }
+          normalizedEbookDestination = validation.value ?? null;
+        }
+
         // Prepare update data
-        const updateData: { role: string; autoApproveRequests?: boolean | null; interactiveSearchAccess?: boolean | null; downloadAccess?: boolean | null } = { role };
+        const updateData: { role: string; autoApproveRequests?: boolean | null; interactiveSearchAccess?: boolean | null; downloadAccess?: boolean | null; ebookDestinationPath?: string | null } = { role };
+        if (normalizedEbookDestination !== undefined) {
+          updateData.ebookDestinationPath = normalizedEbookDestination;
+        }
         if (autoApproveRequests !== undefined) {
           updateData.autoApproveRequests = autoApproveRequests;
         }
@@ -150,6 +164,7 @@ export async function PUT(
             autoApproveRequests: true,
             interactiveSearchAccess: true,
             downloadAccess: true,
+            ebookDestinationPath: true,
           },
         });
 
