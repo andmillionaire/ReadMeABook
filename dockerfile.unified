@@ -33,10 +33,31 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Install static ffmpeg (no transitive dependencies like imagemagick)
-ADD https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz /tmp/ffmpeg.tar.xz
-RUN cd /tmp && tar xf ffmpeg.tar.xz && \
-    cp ffmpeg-*-static/ffmpeg ffmpeg-*-static/ffprobe /usr/local/bin/ && \
-    rm -rf /tmp/ffmpeg*
+# Downloaded with retries and verified before extraction: the upstream host is
+# intermittently unreachable from CI runners and has served truncated archives.
+# TARGETARCH is supplied automatically by buildx; it defaults to amd64 for a
+# plain `docker build` (e.g. on Unraid, which has no compose/buildx plugin).
+ARG TARGETARCH
+RUN set -eu; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) FF_ARCH=amd64 ;; \
+      arm64) FF_ARCH=arm64 ;; \
+      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    url="https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-${FF_ARCH}-static.tar.xz"; \
+    ok=0; \
+    for i in 1 2 3 4 5; do \
+      rm -f /tmp/ffmpeg.tar.xz; \
+      if curl -fsSL --connect-timeout 20 --max-time 600 -o /tmp/ffmpeg.tar.xz "$url" \
+         && tar -tf /tmp/ffmpeg.tar.xz >/dev/null 2>&1; then ok=1; break; fi; \
+      echo "ffmpeg download attempt $i failed; retrying" >&2; \
+      sleep $((i * 10)); \
+    done; \
+    [ "$ok" = 1 ] || { echo "ffmpeg download failed after 5 attempts" >&2; exit 1; }; \
+    cd /tmp && tar xf ffmpeg.tar.xz; \
+    cp ffmpeg-*-static/ffmpeg ffmpeg-*-static/ffprobe /usr/local/bin/; \
+    rm -rf /tmp/ffmpeg*; \
+    ffmpeg -version | head -1
 
 # Remove imagemagick (pre-installed in node:20-bookworm base image, not needed)
 RUN apt-get purge -y imagemagick imagemagick-6-common 'imagemagick-6*' \
