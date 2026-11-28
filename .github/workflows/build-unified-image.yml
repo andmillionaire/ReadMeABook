@@ -69,7 +69,11 @@ jobs:
         with:
           context: .
           file: ./dockerfile.unified
-          platforms: linux/amd64,linux/arm64
+          # amd64 only: the deployment target is an x86_64 Unraid host, and
+          # ubuntu-latest has no ARM runner, so arm64 was built under binfmt
+          # emulation - several times slower and the bulk of the build time.
+          # Re-add linux/arm64 here if ARM hardware ever needs this image.
+          platforms: linux/amd64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
