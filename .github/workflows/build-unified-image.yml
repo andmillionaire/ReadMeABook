@@ -14,8 +14,6 @@ jobs:
   test:
     name: Run Tests
     uses: ./.github/workflows/run-tests.yml
-    secrets:
-      WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
 
   build-and-push:
     needs: test
@@ -105,43 +103,3 @@ jobs:
           echo "  -v readmeabook-data:/var/lib/postgresql/data \\" >> $GITHUB_STEP_SUMMARY
           echo "  ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-
-      - name: Send Discord notification
-        if: github.event_name != 'pull_request' && success()
-        run: |
-          curl -H "Content-Type: application/json" \
-            -X POST \
-            -d '{
-              "embeds": [{
-                "title": "📦 Docker Image Published",
-                "description": "**ReadMeABook v${{ steps.version.outputs.app_version }}** has been built and published to GitHub Container Registry.",
-                "color": 5763719,
-                "fields": [
-                  {
-                    "name": "🔖 Version",
-                    "value": "`v${{ steps.version.outputs.app_version }}`",
-                    "inline": true
-                  },
-                  {
-                    "name": "🌿 Branch",
-                    "value": "`${{ github.ref_name }}`",
-                    "inline": true
-                  },
-                  {
-                    "name": "📋 Commit",
-                    "value": "[`${{ steps.version.outputs.git_commit }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})",
-                    "inline": true
-                  },
-                  {
-                    "name": "📥 Pull Command",
-                    "value": "```docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest```",
-                    "inline": false
-                  }
-                ],
-                "footer": {
-                  "text": "ReadMeABook v${{ steps.version.outputs.app_version }} • Built with GitHub Actions"
-                },
-                "timestamp": "${{ steps.version.outputs.build_date }}"
-              }]
-            }' \
-            ${{ secrets.WEBHOOK_URL }}
