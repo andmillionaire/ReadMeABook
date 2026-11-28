@@ -143,9 +143,20 @@ export function EbookCard({ ebook, onRequestSuccess, squareCovers = false }: Ebo
           {ebook.title}
         </h3>
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400 truncate">{ebook.author}</p>
-        {ebook.year && (
+        {ebook.formats && ebook.formats.length > 0 ? (
+          <p className="mt-1 flex flex-wrap gap-1">
+            {ebook.formats.slice(0, 4).map((format) => (
+              <span
+                key={format}
+                className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400"
+              >
+                {format}
+              </span>
+            ))}
+          </p>
+        ) : ebook.year ? (
           <p className="mt-0.5 text-xs text-gray-400 dark:text-gray-500">{ebook.year}</p>
-        )}
+        ) : null}
       </div>
 
       {(showToast || error) && (

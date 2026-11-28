@@ -159,3 +159,19 @@ export async function getEbookBySourceKey(
     coverArtUrl: coverUrl(work.covers?.[0]),
   };
 }
+
+/**
+ * Best-effort cover lookup for a book we already identified elsewhere
+ * (e.g. an indexer release). Returns undefined rather than throwing: a
+ * missing cover must never fail a search.
+ */
+export async function findCoverUrl(title: string, author?: string): Promise<string | undefined> {
+  const query = [title, author].filter(Boolean).join(' ').trim();
+  if (!query) return undefined;
+
+  const params = new URLSearchParams({ q: query, limit: '1', fields: 'cover_i' });
+  const data = await getJson<{ docs?: Array<{ cover_i?: number }> }>(
+    `${SEARCH_URL}?${params.toString()}`
+  );
+  return coverUrl(data?.docs?.[0]?.cover_i);
+}

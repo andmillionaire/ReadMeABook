@@ -18,7 +18,8 @@ import { RMABLogger } from '@/lib/utils/logger';
 const logger = RMABLogger.create('EbookMetadata');
 
 /** Accepted sourceKey shapes. Keep in sync with the providers' prefixes. */
-export const SOURCE_KEY_PATTERN = /^(openlibrary:OL\d+W|google:[A-Za-z0-9_-]+)$/;
+export const SOURCE_KEY_PATTERN =
+  /^(indexer:[a-z0-9-]+|openlibrary:OL\d+W|google:[A-Za-z0-9_-]+)$/;
 
 export type { EbookSearchResultItem, EbookSearchResults };
 

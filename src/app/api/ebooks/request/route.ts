@@ -17,6 +17,7 @@ import {
   getEbookMetadataBySourceKey,
   SOURCE_KEY_PATTERN,
 } from '@/lib/services/ebook-metadata.service';
+import { searchEbookIndexers } from '@/lib/services/ebook-indexer-search.service';
 import { createEbookRequestForUser } from '@/lib/services/ebook-request-creator.service';
 import { RMABLogger } from '@/lib/utils/logger';
 
@@ -34,6 +35,31 @@ const STATUS_BY_REASON: Record<string, number> = {
   user_not_found: 404,
   book_not_found: 404,
 };
+
+/**
+ * Re-derive an indexer-sourced book from the indexer itself.
+ *
+ * The slug is the only input, so the query is rebuilt from it and the result
+ * is accepted only when a returned book hashes back to the same sourceKey.
+ * Nothing the client sends is trusted.
+ */
+async function resolveIndexerBook(sourceKey: string) {
+  const query = sourceKey.slice('indexer:'.length).replace(/-/g, ' ').trim();
+  if (!query) return null;
+
+  const books = await searchEbookIndexers(query);
+  const match = books.find((book) => book.sourceKey === sourceKey);
+  if (!match) return null;
+
+  return {
+    sourceKey: match.sourceKey,
+    title: match.title,
+    author: match.author,
+    description: undefined,
+    coverArtUrl: undefined,
+    year: undefined,
+  };
+}
 
 /**
  * POST /api/ebooks/request
@@ -57,9 +83,11 @@ export async function POST(request: NextRequest) {
 
       const { sourceKey } = parsed.data;
 
-      // Re-fetch metadata from the provider rather than trusting the client,
-      // so a forged body cannot create arbitrary catalogue rows.
-      const book = await getEbookMetadataBySourceKey(sourceKey);
+      // Re-fetch metadata from the source rather than trusting the client, so
+      // a forged body cannot create arbitrary catalogue rows.
+      const book = sourceKey.startsWith('indexer:')
+        ? await resolveIndexerBook(sourceKey)
+        : await getEbookMetadataBySourceKey(sourceKey);
       if (!book) {
         return NextResponse.json(
           { error: 'NotFound', message: 'Book not found at source' },

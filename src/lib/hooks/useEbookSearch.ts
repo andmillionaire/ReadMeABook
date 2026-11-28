@@ -20,6 +20,12 @@ export interface EbookSearchResult {
   publisher?: string;
   pageCount?: number;
   isbn?: string;
+  // Present on indexer-sourced results
+  formats?: string[];
+  languages?: string[];
+  seeders?: number;
+  sizeBytes?: number;
+  indexer?: string;
   isRequested?: boolean;
   requestStatus?: string | null;
 }

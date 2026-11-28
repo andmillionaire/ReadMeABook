@@ -5,7 +5,36 @@
 ## Overview
 Audible only lists titles published as audiobooks, so ebook-only books are unfindable through audiobook search. Ebook search queries a book-metadata provider instead. Metadata only — acquisition is unchanged (indexer search by title, falling back to title + author).
 
-## Provider Selection
+## Search Source
+
+**Ebook search queries the indexers first, not a metadata catalogue.** A catalogue lists books that may not be obtainable; the indexer lists exactly what can be downloaded.
+
+| Order | Source |
+|---|---|
+| 1 | `ebook-indexer-search.service.ts` — Prowlarr ebook categories (MyAnonamouse) |
+| 2 | Metadata catalogue, only when the indexers return nothing |
+
+The response carries `source: 'indexer' | 'catalogue'` so the caller knows which answered.
+
+### Release parsing
+`src/lib/utils/ebook-release-parser.ts`. MyAnonamouse names are regular:
+
+```
+Dungeon Crawler Carl by Matt Dinniman [ENG / AZW3 EPUB MOBI]
+Dungeon Crawler Carl by Matt Dinniman [FRE / EPUB] [VIP]
+```
+
+- Trailing bracket groups are stripped; a 2-3 letter token before `/` is the language, known tokens after it are formats
+- Title/author split on the **last** `" by "`, so titles containing the word survive
+- Unparseable names degrade to title-only rather than inventing an author
+- `bookKey` = normalized `author::title`; `sourceKey` = `indexer:<slug>`
+
+### Collapsing releases into books
+Many releases map to one book (languages, formats, re-ups). They are grouped by `bookKey`, keeping the best-seeded release's size and indexer, unioning formats and languages, and counting `releaseCount`. Books whose formats are all non-ebook (e.g. an MP3 rip) are dropped. Sorted by seeders.
+
+Covers come from a best-effort Open Library lookup, capped at 20 per page and run through `Promise.allSettled` — a cover failure never fails a search.
+
+## Provider Selection (catalogue fallback)
 `src/lib/services/ebook-metadata.service.ts`
 
 | Condition | Provider |
@@ -42,7 +71,7 @@ Shared shape in `src/lib/integrations/ebook-provider.types.ts`:
 |---|---|
 | `searchEbookMetadata(query, page=1)` | `{ results, totalResults, hasMore }` |
 | `getEbookMetadataBySourceKey(sourceKey)` | `EbookSearchResultItem \| null` |
-| `SOURCE_KEY_PATTERN` | `/^(openlibrary:OL\d+W\|google:[A-Za-z0-9_-]+)$/` |
+| `SOURCE_KEY_PATTERN` | `/^(indexer:[a-z0-9-]+\|openlibrary:OL\d+W\|google:[A-Za-z0-9_-]+)$/` |
 
 ### Routes
 - `GET /api/ebooks/search?q=<query>&page=<n>` → `{ success, query, results, totalResults, page, hasMore }`. Results carry `isRequested` / `requestStatus`, scoped to users sharing the caller's ebook destination.
@@ -55,7 +84,9 @@ Shared shape in `src/lib/integrations/ebook-provider.types.ts`:
 **Why a new column:** `createRequestForUser` finds books with `findFirst({ audibleAsin })`. Passing `null` there matches *any* ASIN-less row, binding requests to an arbitrary book.
 
 ## Critical Issues
-- `POST /api/ebooks/request` re-fetches metadata from the provider instead of trusting the request body, so a forged body cannot create arbitrary catalogue rows.
+- `POST /api/ebooks/request` re-fetches metadata from the source instead of trusting the request body.
+  For an `indexer:` key the search query is rebuilt **from the slug itself** and the result is accepted
+  only if a returned book hashes back to the same sourceKey, so nothing the client sends is trusted.
 - Ebook-search books do **not** appear on Authors or Series pages — those are ASIN-keyed.
 - Provider metadata is looser than Audible's; `customSearchTerms` on the request covers titles the indexer cannot match.
 - Cover hosts must be listed in `next.config.ts` `images.remotePatterns`: `covers.openlibrary.org`, `books.google.com`, `books.googleusercontent.com`.
