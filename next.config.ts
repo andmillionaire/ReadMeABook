@@ -39,6 +39,14 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 'images-na.ssl-images-amazon.com', // Audible cover images
       },
+      {
+        protocol: 'https',
+        hostname: 'books.google.com', // Google Books cover thumbnails (ebook search)
+      },
+      {
+        protocol: 'https',
+        hostname: 'books.googleusercontent.com', // Google Books cover thumbnails (ebook search)
+      },
     ],
   },
 };
