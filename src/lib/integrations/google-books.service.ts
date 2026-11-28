@@ -1,6 +1,6 @@
 /**
  * Component: Google Books Integration
- * Documentation: documentation/integrations/google-books.md
+ * Documentation: documentation/integrations/ebook-metadata.md
  *
  * Metadata source for the ebook search mode. Audible only lists titles that
  * exist as audiobooks, so books published as ebooks only are invisible to it.
@@ -12,6 +12,7 @@
  */
 
 import { RMABLogger } from '@/lib/utils/logger';
+import { EbookSearchResultItem, EbookSearchResults } from './ebook-provider.types';
 
 const logger = RMABLogger.create('Integrations.GoogleBooks');
 
@@ -19,24 +20,7 @@ const API_URL = 'https://www.googleapis.com/books/v1/volumes';
 const PAGE_SIZE = 20;
 const REQUEST_TIMEOUT_MS = 10_000;
 
-export interface EbookSearchResultItem {
-  /** Stable identity: "google:<volumeId>" */
-  sourceKey: string;
-  title: string;
-  author: string;
-  description?: string;
-  coverArtUrl?: string;
-  year?: number;
-  publisher?: string;
-  pageCount?: number;
-  isbn?: string;
-}
-
-export interface EbookSearchResults {
-  results: EbookSearchResultItem[];
-  totalResults: number;
-  hasMore: boolean;
-}
+export type { EbookSearchResultItem, EbookSearchResults };
 
 interface GoogleVolume {
   id?: string;

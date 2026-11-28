@@ -1,6 +1,6 @@
 /**
  * Component: Ebook Search API Route
- * Documentation: documentation/integrations/google-books.md
+ * Documentation: documentation/integrations/ebook-metadata.md
  *
  * Searches Google Books rather than Audible, so titles published as ebooks
  * only are findable. Results are enriched with the caller's existing ebook
@@ -8,7 +8,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { searchEbooks } from '@/lib/integrations/google-books.service';
+import { searchEbookMetadata } from '@/lib/services/ebook-metadata.service';
 import { getCurrentUserAsync } from '@/lib/middleware/auth';
 import { prisma } from '@/lib/db';
 import {
@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { results, totalResults, hasMore } = await searchEbooks(query, page);
+    const { results, totalResults, hasMore } = await searchEbookMetadata(query, page);
 
     const currentUser = await getCurrentUserAsync(request);
     const annotated = await annotateRequestStatus(results, currentUser?.sub);

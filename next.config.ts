@@ -47,6 +47,10 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 'books.googleusercontent.com', // Google Books cover thumbnails (ebook search)
       },
+      {
+        protocol: 'https',
+        hostname: 'covers.openlibrary.org', // Open Library covers (default ebook search provider)
+      },
     ],
   },
 };

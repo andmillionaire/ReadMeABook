@@ -1,6 +1,6 @@
 /**
  * Component: Ebook Search Hooks
- * Documentation: documentation/integrations/google-books.md
+ * Documentation: documentation/integrations/ebook-metadata.md
  *
  * Mirrors useSearch() for the ebook search mode, which queries Google Books
  * instead of Audible so ebook-only titles are findable.

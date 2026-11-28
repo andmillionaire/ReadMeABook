@@ -24,7 +24,7 @@ PostgreSQL database storing users, audiobooks, requests, downloads, configuratio
   (ebook search results), formatted `"<provider>:<id>"` e.g. `google:zyTCAlFPjgYC`.
   Audible rows keep `audible_asin` and leave this NULL; Postgres permits many NULLs
   under a unique index. Needed because `findFirst({ audibleAsin: null })` matches any
-  ASIN-less row. See [../integrations/google-books.md](../integrations/google-books.md).
+  ASIN-less row. See [../integrations/ebook-metadata.md](../integrations/ebook-metadata.md).
 
 - **Per-user ebook destination:**
   - `ebook_destination_path` (text, nullable, default null) - Where this user's ebooks are organized

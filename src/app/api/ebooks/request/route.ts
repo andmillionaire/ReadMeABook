@@ -1,6 +1,6 @@
 /**
  * Component: Ebook Request API Route
- * Documentation: documentation/integrations/google-books.md
+ * Documentation: documentation/integrations/ebook-metadata.md
  *
  * Creates an ebook-only request for a book found via ebook search. Such books
  * have no Audible ASIN, so the backing Audiobook row is keyed by sourceKey.
@@ -13,16 +13,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuth, AuthenticatedRequest } from '@/lib/middleware/auth';
 import { prisma } from '@/lib/db';
-import { getEbookBySourceKey } from '@/lib/integrations/google-books.service';
+import {
+  getEbookMetadataBySourceKey,
+  SOURCE_KEY_PATTERN,
+} from '@/lib/services/ebook-metadata.service';
 import { createEbookRequestForUser } from '@/lib/services/ebook-request-creator.service';
 import { RMABLogger } from '@/lib/utils/logger';
 
 const logger = RMABLogger.create('API.Ebooks.Request');
 
 const requestSchema = z.object({
-  // Only Google Books is wired up today; the prefix keeps the column usable
-  // for further providers without a migration.
-  sourceKey: z.string().regex(/^google:[A-Za-z0-9_-]+$/, 'Unsupported source key'),
+  // Prefixed by provider, so the column stays usable as providers are added.
+  sourceKey: z.string().regex(SOURCE_KEY_PATTERN, 'Unsupported source key'),
 });
 
 /** Map service refusals onto HTTP status codes. */
@@ -57,7 +59,7 @@ export async function POST(request: NextRequest) {
 
       // Re-fetch metadata from the provider rather than trusting the client,
       // so a forged body cannot create arbitrary catalogue rows.
-      const book = await getEbookBySourceKey(sourceKey);
+      const book = await getEbookMetadataBySourceKey(sourceKey);
       if (!book) {
         return NextResponse.json(
           { error: 'NotFound', message: 'Book not found at source' },

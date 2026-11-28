@@ -1,6 +1,6 @@
 /**
  * Component: Google Books Integration Tests
- * Documentation: documentation/integrations/google-books.md
+ * Documentation: documentation/integrations/ebook-metadata.md
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
