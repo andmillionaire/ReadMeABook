@@ -119,7 +119,23 @@ describe('searchEbookIndexers — paging and category filtering', () => {
     prowlarrSearch.mockResolvedValue([]);
   });
 
-  it('requests three pages by offset, because MAM caps a page at 20', async () => {
+  it('stops after one page when the first page is not full', async () => {
+    prowlarrSearch.mockResolvedValue([{ ...rel('Dune by Frank Herbert [ENG / EPUB]'), guid: 'a' }]);
+
+    const { searchEbookIndexers } = await load();
+    await searchEbookIndexers('dune');
+
+    expect(prowlarrSearch).toHaveBeenCalledTimes(1);
+    expect(prowlarrSearch.mock.calls[0][1].offset).toBe(0);
+  });
+
+  it('fetches deeper pages by offset when the first page comes back full', async () => {
+    const full = Array.from({ length: 20 }, (_, i) => ({
+      ...rel(`Book ${i} by Someone [ENG / EPUB]`),
+      guid: `g${i}`,
+    }));
+    prowlarrSearch.mockResolvedValueOnce(full).mockResolvedValue([]);
+
     const { searchEbookIndexers } = await load();
     await searchEbookIndexers('dune');
 
@@ -139,9 +155,15 @@ describe('searchEbookIndexers — paging and category filtering', () => {
     expect(books[0].releaseCount).toBe(1);
   });
 
-  it('keeps going when one page fails', async () => {
+  it('keeps going when a deeper page fails', async () => {
+    const full = Array.from({ length: 20 }, (_, i) => ({
+      ...rel(`Filler ${i} by Someone [ENG / EPUB]`),
+      guid: `f${i}`,
+    }));
+    full[0] = { ...rel('Dune by Frank Herbert [ENG / EPUB]', 50), guid: 'a' };
+
     prowlarrSearch
-      .mockResolvedValueOnce([{ ...rel('Dune by Frank Herbert [ENG / EPUB]', 50), guid: 'a' }])
+      .mockResolvedValueOnce(full)
       .mockRejectedValueOnce(new Error('indexer timeout'))
       .mockResolvedValueOnce([{ ...rel('Dune Messiah by Frank Herbert [ENG / EPUB]', 20), guid: 'b' }]);
 

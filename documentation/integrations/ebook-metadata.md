@@ -30,7 +30,7 @@ Dungeon Crawler Carl by Matt Dinniman [FRE / EPUB] [VIP]
 - `bookKey` = normalized `author::title`; `sourceKey` = `indexer:<slug>`
 
 ### Paging
-**MyAnonamouse caps a search page at 20 hits regardless of `limit`.** Pages are fetched by `offset` (0/20/40 = `MAX_PAGES` x `PAGE_SIZE`) with every group x page request in flight at once, then deduplicated by `guid`. A single page failing does not fail the search.
+**MyAnonamouse caps a search page at 20 hits regardless of `limit`.** Page 1 is fetched per group first; pages 2 and 3 (`offset` 20/40) follow **only if page 1 came back full**, in parallel. Every page is a live round trip to the tracker, so fetching all three unconditionally tripled the latency of a narrow search — "project hail mary" has one result and cost 5.8s that way. Pages are deduplicated by `guid`; a single page failing does not fail the search.
 
 ### Category filtering
 MAM's Books tree contains things that are not ebooks and match common title words ("... For Concert Band Score"). Dropped before ranking:

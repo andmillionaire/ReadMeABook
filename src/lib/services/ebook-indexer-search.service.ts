@@ -110,30 +110,37 @@ export async function searchEbookIndexers(query: string): Promise<IndexerEbookBo
 
   const prowlarr = await getProwlarrService();
 
-  // Every group x page in flight at once: pages are independent, and a
-  // sequential walk made a common search take seconds for no reason.
-  const pageRequests = groups.flatMap((group) =>
-    Array.from({ length: MAX_PAGES }, (_, page) =>
-      prowlarr
-        .search(trimmed, {
-          categories: group.categories,
-          indexerIds: group.indexerIds,
-          minSeeders: 0, // Ebooks legitimately have few seeders
-          maxResults: MAX_RESULTS_PER_GROUP,
-          offset: page * PAGE_SIZE,
-        })
-        .catch((error) => {
-          logger.error(
-            `Indexer search failed (offset ${page * PAGE_SIZE}): ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
-          return [];
-        })
-    )
+  const fetchPage = (group: (typeof groups)[number], page: number) =>
+    prowlarr
+      .search(trimmed, {
+        categories: group.categories,
+        indexerIds: group.indexerIds,
+        minSeeders: 0, // Ebooks legitimately have few seeders
+        maxResults: MAX_RESULTS_PER_GROUP,
+        offset: page * PAGE_SIZE,
+      })
+      .catch((error) => {
+        logger.error(
+          `Indexer search failed (offset ${page * PAGE_SIZE}): ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        return [];
+      });
+
+  // Page 1 first, then the rest only if it came back full. Every page is a
+  // live round trip to the tracker, and most queries answer in well under one
+  // page -- speculatively fetching 2 and 3 tripled the latency of a narrow
+  // search for nothing.
+  const firstPages = await Promise.all(groups.map((group) => fetchPage(group, 0)));
+
+  const deeper = groups.flatMap((group, index) =>
+    (firstPages[index]?.length ?? 0) >= PAGE_SIZE
+      ? Array.from({ length: MAX_PAGES - 1 }, (_, i) => fetchPage(group, i + 1))
+      : []
   );
 
-  const pages = await Promise.all(pageRequests);
+  const pages = [...firstPages, ...(deeper.length > 0 ? await Promise.all(deeper) : [])];
 
   // Pages overlap when an indexer ignores offset, so dedupe by guid.
   const byGuid = new Map<string, (typeof pages)[number][number]>();
