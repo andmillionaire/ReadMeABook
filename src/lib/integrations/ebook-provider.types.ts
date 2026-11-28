@@ -28,4 +28,8 @@ export interface EbookSearchResults {
 /** Open Library asks clients to identify themselves; deliberately generic. */
 export const EBOOK_CLIENT_USER_AGENT = 'ReadMeABook/1.0';
 
-export const EBOOK_REQUEST_TIMEOUT_MS = 10_000;
+/**
+ * Short on purpose: these providers sit on the search critical path, and a
+ * provider that is slow or unreachable must not hold up the page.
+ */
+export const EBOOK_REQUEST_TIMEOUT_MS = 5_000;

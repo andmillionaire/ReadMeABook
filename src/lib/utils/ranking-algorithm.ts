@@ -22,6 +22,7 @@ export interface TorrentResult {
   hasChapters?: boolean;
   flags?: string[];     // Indexer flags like "Freeleech", "Internal", etc.
   protocol?: string;    // 'torrent' or 'usenet' - from Prowlarr API
+  categories?: number[]; // Newznab + indexer-native category ids, for relevance filtering
 }
 
 export interface AudiobookRequest {

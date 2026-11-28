@@ -109,3 +109,97 @@ describe('collapseReleasesToBooks', () => {
     expect(collapseReleasesToBooks([rel('')])).toEqual([]);
   });
 });
+
+describe('searchEbookIndexers — paging and category filtering', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    configGet.mockImplementation((key: string) =>
+      Promise.resolve(key === 'prowlarr_indexers' ? INDEXERS : null)
+    );
+    prowlarrSearch.mockResolvedValue([]);
+  });
+
+  it('requests three pages by offset, because MAM caps a page at 20', async () => {
+    const { searchEbookIndexers } = await load();
+    await searchEbookIndexers('dune');
+
+    expect(prowlarrSearch).toHaveBeenCalledTimes(3);
+    const offsets = prowlarrSearch.mock.calls.map((c: any[]) => c[1].offset).sort((a, b) => a - b);
+    expect(offsets).toEqual([0, 20, 40]);
+  });
+
+  it('deduplicates releases repeated across pages', async () => {
+    const dup = { ...rel('Dune by Frank Herbert [ENG / EPUB]', 100), guid: 'g1' };
+    prowlarrSearch.mockResolvedValue([dup]);
+
+    const { searchEbookIndexers } = await load();
+    const books = await searchEbookIndexers('dune');
+
+    expect(books).toHaveLength(1);
+    expect(books[0].releaseCount).toBe(1);
+  });
+
+  it('keeps going when one page fails', async () => {
+    prowlarrSearch
+      .mockResolvedValueOnce([{ ...rel('Dune by Frank Herbert [ENG / EPUB]', 50), guid: 'a' }])
+      .mockRejectedValueOnce(new Error('indexer timeout'))
+      .mockResolvedValueOnce([{ ...rel('Dune Messiah by Frank Herbert [ENG / EPUB]', 20), guid: 'b' }]);
+
+    const { searchEbookIndexers } = await load();
+    const books = await searchEbookIndexers('dune');
+
+    expect(books.map((b) => b.title)).toContain('Dune');
+    expect(books.map((b) => b.title)).toContain('Dune Messiah');
+  });
+
+  it('drops sheet music and radio releases that live under Books', async () => {
+    prowlarrSearch.mockResolvedValueOnce([
+      { ...rel('Dune by Frank Herbert [ENG / EPUB]', 50), guid: 'a', categories: [7020, 100063] },
+      { ...rel('Dune For Concert Band Score by Hans Zimmer [ENG / PDF]', 90), guid: 'b', categories: [7020, 100020] },
+      { ...rel('Dune Radio Drama [ENG / PDF]', 80), guid: 'c', categories: [7020, 100130] },
+    ]);
+
+    const { searchEbookIndexers } = await load();
+    const titles = (await searchEbookIndexers('dune')).map((b) => b.title);
+
+    expect(titles).toEqual(['Dune']);
+  });
+
+  it('drops audiobook-category releases from an ebook search', async () => {
+    prowlarrSearch.mockResolvedValueOnce([
+      { ...rel('Dune by Frank Herbert [ENG / EPUB]', 10), guid: 'a', categories: [7020] },
+      { ...rel('Dune by Frank Herbert [ENG / M4B]', 900), guid: 'b', categories: [3030, 100041] },
+    ]);
+
+    const { searchEbookIndexers } = await load();
+    const books = await searchEbookIndexers('dune');
+
+    expect(books).toHaveLength(1);
+    expect(books[0].formats).toEqual(['EPUB']);
+  });
+
+  it('keeps releases that report no categories at all', async () => {
+    prowlarrSearch.mockResolvedValueOnce([
+      { ...rel('Dune by Frank Herbert [ENG / EPUB]', 10), guid: 'a' },
+    ]);
+
+    const { searchEbookIndexers } = await load();
+    expect(await searchEbookIndexers('dune')).toHaveLength(1);
+  });
+
+  it('ranks by relevance to the query, not by seeders', async () => {
+    prowlarrSearch.mockResolvedValueOnce([
+      {
+        ...rel('The Unofficial Lord of the Rings Cookbook: From Hobbiton to Mordor by Tom Grimm [ENG / EPUB]', 103),
+        guid: 'cookbook',
+      },
+      { ...rel('The Lord of the Rings by J R R Tolkien [ENG / EPUB]', 4), guid: 'novel' },
+    ]);
+
+    const { searchEbookIndexers } = await load();
+    const books = await searchEbookIndexers('the lord of the rings');
+
+    expect(books[0].title).toBe('The Lord of the Rings');
+    expect(books[0].seeders).toBe(4);
+  });
+});

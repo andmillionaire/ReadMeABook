@@ -4,15 +4,18 @@
  *
  * Searches the configured ebook indexers (MyAnonamouse via Prowlarr) rather
  * than a metadata catalogue, so results are books that can actually be
- * downloaded. Releases are parsed and collapsed into books; covers are a
- * best-effort Open Library lookup. If no indexer answers, falls back to the
+ * downloaded. Releases are parsed and collapsed into books, ranked by how
+ * well they match the query. If no indexer answers, falls back to the
  * catalogue so the page still works.
+ *
+ * Indexer results carry no cover art and no cover lookup is done here: the
+ * metadata APIs that could supply one are a per-result network round trip on
+ * the critical path, and this deployment cannot reach them at all.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { searchEbookIndexers, IndexerEbookBook } from '@/lib/services/ebook-indexer-search.service';
 import { searchEbookMetadata } from '@/lib/services/ebook-metadata.service';
-import { findCoverUrl } from '@/lib/integrations/open-library.service';
 import { getCurrentUserAsync } from '@/lib/middleware/auth';
 import { prisma } from '@/lib/db';
 import {
@@ -24,8 +27,6 @@ import { RMABLogger } from '@/lib/utils/logger';
 const logger = RMABLogger.create('API.Ebooks.Search');
 
 const PAGE_SIZE = 20;
-/** Cap the cover fan-out: one upstream call per book, best-effort. */
-const COVER_LOOKUP_LIMIT = 20;
 
 interface SearchResult {
   sourceKey: string;
@@ -51,21 +52,6 @@ function toSearchResult(book: IndexerEbookBook): SearchResult {
     sizeBytes: book.sizeBytes,
     indexer: book.indexer,
   };
-}
-
-/** Covers are decoration: a failure or timeout must not fail the search. */
-async function attachCovers(results: SearchResult[]): Promise<SearchResult[]> {
-  const lookups = await Promise.allSettled(
-    results.slice(0, COVER_LOOKUP_LIMIT).map((r) => findCoverUrl(r.title, r.author))
-  );
-
-  return results.map((result, index) => {
-    const lookup = lookups[index];
-    if (lookup && lookup.status === 'fulfilled' && lookup.value) {
-      return { ...result, coverArtUrl: lookup.value };
-    }
-    return result;
-  });
 }
 
 /**
@@ -151,10 +137,8 @@ export async function GET(request: NextRequest) {
       hasMore = catalogue.hasMore;
     }
 
-    const withCovers = source === 'indexer' ? await attachCovers(results) : results;
-
     const currentUser = await getCurrentUserAsync(request);
-    const annotated = await annotateRequestStatus(withCovers, currentUser?.sub);
+    const annotated = await annotateRequestStatus(results, currentUser?.sub);
 
     return NextResponse.json({
       success: true,

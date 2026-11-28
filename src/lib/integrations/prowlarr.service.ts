@@ -19,6 +19,8 @@ export interface SearchFilters {
   minSeeders?: number;
   maxResults?: number;
   indexerIds?: number[];
+  /** Page start. Some indexers (MyAnonamouse) cap a page at 20 regardless of limit. */
+  offset?: number;
 }
 
 export interface IndexerCategory {
@@ -142,6 +144,10 @@ export class ProwlarrService {
         extended: 1, // Enable searching in tags, labels, and metadata
         categories: categoriesToSearch, // Will be serialized as categories=3030&categories=3040 etc
       };
+
+      if (filters?.offset && filters.offset > 0) {
+        params.offset = filters.offset;
+      }
 
       // Filter by specific indexers if provided
       if (filters?.indexerIds && filters.indexerIds.length > 0) {
@@ -549,6 +555,11 @@ export class ProwlarrService {
         hasChapters: metadata.hasChapters,
         flags: flags.length > 0 ? flags : undefined,
         protocol: result.protocol, // 'torrent' or 'usenet'
+        categories: Array.isArray(result.categories)
+          ? result.categories
+              .map((c: any) => (typeof c === 'number' ? c : Number(c?.id)))
+              .filter((id: number) => Number.isFinite(id))
+          : undefined,
       };
     } catch (error) {
       logger.error('Failed to transform result', { title: result?.title, error: error instanceof Error ? error.message : String(error) });
