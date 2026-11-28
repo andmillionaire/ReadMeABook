@@ -292,6 +292,33 @@ Indexer configuration supports separate category arrays for audiobooks and ebook
 
 Categories are configured per-indexer via the tabbed interface in the Edit Indexer modal.
 
+## Request Visibility (Destination-Scoped)
+
+**A downloaded ebook only serves users whose ebooks land in the same folder.**
+Since per-user ebook destinations exist, a globally scoped duplicate lookup is wrong:
+it reports another user's download as available, and can attach a second user to a
+request whose file was delivered somewhere they cannot reach.
+
+- **Service:** `src/lib/services/ebook-visibility.service.ts`
+- `getUsersSharingEbookDestination(userId)` - IDs of every user resolving to the same
+  destination (all users inheriting the global `media_dir` share one copy, as before
+  this feature existed). A missing user resolves to themselves alone.
+- `findVisibleEbookRequest(audiobookId, userId, statuses?)` - most recent ebook request
+  the caller may see or reuse.
+- `ACTIVE_EBOOK_STATUSES` - pending, awaiting_approval, searching, downloading,
+  processing, downloaded, available.
+
+**Callers (all previously unscoped):**
+
+| Route | Effect of the old global lookup |
+|---|---|
+| `api/audiobooks/[asin]/ebook-status` | Showed "Ebook: Available" to every user |
+| `api/audiobooks/[asin]/fetch-ebook` | Returned another user's request as the caller's |
+| `api/audiobooks/[asin]/interactive-search-ebook` | Blocked on another user's request |
+| `api/audiobooks/[asin]/select-ebook` | Attached the caller to another user's request |
+
+`ebook-request-creator.service.ts` was already `userId`-scoped and is unchanged.
+
 ## Limitations
 
 1. Title search may return wrong book for common titles

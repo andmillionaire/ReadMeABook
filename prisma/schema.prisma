@@ -175,6 +175,10 @@ model Audiobook {
 
   // Core metadata (may come from Audible search, not necessarily cached)
   audibleAsin String? @map("audible_asin") // ASIN if from Audible
+  // Identity for books that did not come from Audible (ebook-only search results).
+  // Format "<provider>:<id>", e.g. "google:zyTCAlFPjgYC". Null on Audible-sourced rows,
+  // which keep using audibleAsin. Postgres permits many NULLs under a unique index.
+  sourceKey   String? @unique @map("source_key")
   title       String
   author      String
   narrator    String?

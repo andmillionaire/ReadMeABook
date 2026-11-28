@@ -59,6 +59,9 @@
 - **Ebook delete behavior (files only, torrents seed)** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md#delete-behavior)
 - **Request types (audiobook / ebook / both), ebook-only requests** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md#request-types-audiobook--ebook--both)
 - **Per-user ebook destination (split libraries / Send-to-Kindle targets)** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md#per-user-ebook-destination)
+- **Ebook search (Google Books, ebook-only titles)** → [integrations/google-books.md](integrations/google-books.md)
+- **Search mode toggle (audiobooks / ebooks)** → [integrations/google-books.md](integrations/google-books.md#frontend)
+- **Ebook request visibility (destination-scoped dedup)** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md#request-visibility-destination-scoped)
 - **Ebook settings (3-section UI)** → [settings-pages.md](settings-pages.md#e-book-sidecar)
 - **Indexer categories (audiobook/ebook tabs)** → [settings-pages.md](settings-pages.md#indexer-categories-tabbed)
 
@@ -135,6 +138,8 @@
 **"How do I use Transmission instead of qBittorrent?"** → [phase3/download-clients.md](phase3/download-clients.md)
 **"How do I set different download paths per client?"** → [phase3/download-clients.md](phase3/download-clients.md#per-client-custom-download-path)
 **"How does Plex matching work?"** → [integrations/plex.md](integrations/plex.md)
+**"How do I search for a book with no audiobook?"** → [integrations/google-books.md](integrations/google-books.md)
+**"Why can another user not request the same ebook?"** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md#request-visibility-destination-scoped)
 **"How does e-book support work?"** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md)
 **"How do I enable e-book downloads?"** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md), [settings-pages.md](settings-pages.md#e-book-sidecar)
 **"How do I configure ebook sources (Anna's Archive vs Indexer)?"** → [settings-pages.md](settings-pages.md#e-book-sidecar)

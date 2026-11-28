@@ -19,6 +19,13 @@ PostgreSQL database storing users, audiobooks, requests, downloads, configuratio
     - `null` = Use global setting (Configuration.auto_approve_requests)
     - `true` = Always auto-approve this user's requests
     - `false` = Always require admin approval for this user's requests
+### audiobooks
+- `source_key` (text, nullable, unique) - Identity for books not sourced from Audible
+  (ebook search results), formatted `"<provider>:<id>"` e.g. `google:zyTCAlFPjgYC`.
+  Audible rows keep `audible_asin` and leave this NULL; Postgres permits many NULLs
+  under a unique index. Needed because `findFirst({ audibleAsin: null })` matches any
+  ASIN-less row. See [../integrations/google-books.md](../integrations/google-books.md).
+
 - **Per-user ebook destination:**
   - `ebook_destination_path` (text, nullable, default null) - Where this user's ebooks are organized
     - `null` = Use global `media_dir` configuration

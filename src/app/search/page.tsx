@@ -13,9 +13,13 @@ import { useSearch, Audiobook } from '@/lib/hooks/useAudiobooks';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { SectionToolbar } from '@/components/ui/SectionToolbar';
 import { usePreferences } from '@/contexts/PreferencesContext';
+import { SearchModeToggle, SearchMode } from '@/components/search/SearchModeToggle';
+import { EbookGrid } from '@/components/ebooks/EbookGrid';
+import { useEbookSearch } from '@/lib/hooks/useEbookSearch';
 
 export default function SearchPage() {
   const [query, setQuery] = useState('');
+  const [mode, setMode] = useState<SearchMode>('audiobooks');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const { cardSize, setCardSize, squareCovers, setSquareCovers, hideAvailable, setHideAvailable } = usePreferences();
 
@@ -28,20 +32,31 @@ export default function SearchPage() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const { results, totalResults, hasMore, isLoading, isLoadingMore, loadMore } = useSearch(debouncedQuery);
+  const isEbookMode = mode === 'ebooks';
 
-  // Filter out available titles when hideAvailable is enabled
+  // Only the active mode gets a non-empty query, so the idle hook never fetches.
+  const audiobookSearch = useSearch(isEbookMode ? '' : debouncedQuery);
+  const ebookSearch = useEbookSearch(isEbookMode ? debouncedQuery : '');
+  const { totalResults, hasMore, isLoading, isLoadingMore, loadMore } =
+    isEbookMode ? ebookSearch : audiobookSearch;
+
+  // Filter out available titles when hideAvailable is enabled (audiobooks only:
+  // ebook results carry no Plex availability).
   const filteredResults = useMemo(
-    () => hideAvailable ? results.filter((b: Audiobook) => !b.isAvailable && b.requestStatus !== 'completed') : results,
-    [results, hideAvailable]
+    () => hideAvailable
+      ? audiobookSearch.results.filter((b: Audiobook) => !b.isAvailable && b.requestStatus !== 'completed')
+      : audiobookSearch.results,
+    [audiobookSearch.results, hideAvailable]
   );
+
+  const visibleCountSource = isEbookMode ? ebookSearch.results : filteredResults;
 
   const handleSearch = useCallback((e: React.FormEvent) => {
     e.preventDefault();
   }, []);
 
   // Header count text: reflects filtered counts
-  const visibleCount = filteredResults.length;
+  const visibleCount = visibleCountSource.length;
   const countText = hasMore && totalResults > 0
     ? `${visibleCount.toLocaleString()} of ${totalResults.toLocaleString()} result${totalResults !== 1 ? 's' : ''}`
     : visibleCount > 0
@@ -57,11 +72,16 @@ export default function SearchPage() {
         {/* Search Header */}
         <div className="text-center space-y-4">
           <h1 className="text-4xl font-bold text-gray-900 dark:text-gray-100">
-            Search Audiobooks
+            {isEbookMode ? 'Search Ebooks' : 'Search Audiobooks'}
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            Find and request any audiobook from Audible
+            {isEbookMode
+              ? 'Find and request books that may not exist as audiobooks'
+              : 'Find and request any audiobook from Audible'}
           </p>
+          <div className="flex justify-center pt-1">
+            <SearchModeToggle value={mode} onChange={setMode} />
+          </div>
         </div>
 
         {/* Search Form */}
@@ -86,7 +106,7 @@ export default function SearchPage() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by title, author, or narrator..."
+              placeholder={isEbookMode ? "Search by title or author..." : "Search by title, author, or narrator..."}
               className="w-full pl-12 pr-12 py-4 text-lg border-2 border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400"
               autoFocus
             />
@@ -138,18 +158,28 @@ export default function SearchPage() {
             </div>
 
             {/* Results Grid */}
-            <AudiobookGrid
-              audiobooks={filteredResults}
-              isLoading={isLoading}
-              emptyMessage={`No results found for "${debouncedQuery}"`}
-              cardSize={cardSize}
-              squareCovers={squareCovers}
-            />
+            {isEbookMode ? (
+              <EbookGrid
+                ebooks={ebookSearch.results}
+                isLoading={isLoading}
+                emptyMessage={`No ebooks found for "${debouncedQuery}"`}
+                cardSize={cardSize}
+                squareCovers={squareCovers}
+              />
+            ) : (
+              <AudiobookGrid
+                audiobooks={filteredResults}
+                isLoading={isLoading}
+                emptyMessage={`No results found for "${debouncedQuery}"`}
+                cardSize={cardSize}
+                squareCovers={squareCovers}
+              />
+            )}
 
             {/* Load More Bar */}
-            {filteredResults.length > 0 && (
+            {visibleCountSource.length > 0 && (
               <LoadMoreBar
-                loadedCount={filteredResults.length}
+                loadedCount={visibleCountSource.length}
                 totalCount={totalResults}
                 hasMore={hasMore}
                 isLoading={isLoadingMore}
@@ -175,10 +205,10 @@ export default function SearchPage() {
               />
             </svg>
             <p className="text-xl text-gray-600 dark:text-gray-400">
-              Start typing to search for audiobooks
+              {isEbookMode ? 'Start typing to search for ebooks' : 'Start typing to search for audiobooks'}
             </p>
             <p className="text-sm text-gray-500 dark:text-gray-500">
-              Search by title, author, or narrator name
+              {isEbookMode ? 'Search by title or author name' : 'Search by title, author, or narrator name'}
             </p>
           </div>
         )}

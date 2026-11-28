@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, AuthenticatedRequest } from '@/lib/middleware/auth';
 import { prisma } from '@/lib/db';
+import { findVisibleEbookRequest } from '@/lib/services/ebook-visibility.service';
 import { getJobQueueService } from '@/lib/services/job-queue.service';
 import { findPlexMatch } from '@/lib/utils/audiobook-matcher';
 import { getAudibleService } from '@/lib/integrations/audible.service';
@@ -171,14 +172,7 @@ export async function POST(
       }
 
       // Check for existing ebook request for this audiobook
-      const existingEbookRequest = await prisma.request.findFirst({
-        where: {
-          audiobookId: audiobook.id,
-          type: 'ebook',
-          deletedAt: null,
-        },
-        orderBy: { createdAt: 'desc' },
-      });
+      const existingEbookRequest = await findVisibleEbookRequest(audiobook.id, req.user.id);
 
       // Handle existing ebook request
       if (existingEbookRequest) {

@@ -9,20 +9,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, AuthenticatedRequest } from '@/lib/middleware/auth';
 import { prisma } from '@/lib/db';
+import { ACTIVE_EBOOK_STATUSES, findVisibleEbookRequest } from '@/lib/services/ebook-visibility.service';
 import { RMABLogger } from '@/lib/utils/logger';
 
 const logger = RMABLogger.create('API.Audiobooks.EbookStatus');
-
-// Statuses that indicate an active/in-progress ebook request
-const ACTIVE_EBOOK_STATUSES = [
-  'pending',
-  'awaiting_approval',
-  'searching',
-  'downloading',
-  'processing',
-  'downloaded',
-  'available',
-];
 
 /**
  * GET /api/audiobooks/[asin]/ebook-status
@@ -35,6 +25,10 @@ export async function GET(
   return requireAuth(request, async (req: AuthenticatedRequest) => {
     try {
       const { asin } = await params;
+
+      if (!req.user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
 
       if (!asin || asin.length !== 10) {
         return NextResponse.json(
@@ -80,20 +74,13 @@ export async function GET(
         });
       }
 
-      // Check for any active ebook request for this audiobook
-      const existingEbookRequest = await prisma.request.findFirst({
-        where: {
-          audiobookId: audiobook.id,
-          type: 'ebook',
-          deletedAt: null,
-          status: { in: ACTIVE_EBOOK_STATUSES },
-        },
-        select: {
-          id: true,
-          status: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      });
+      // Scoped to users whose ebooks land in the same destination: another
+      // user's copy may be delivered somewhere this user cannot reach.
+      const existingEbookRequest = await findVisibleEbookRequest(
+        audiobook.id,
+        req.user.id,
+        ACTIVE_EBOOK_STATUSES
+      );
 
       return NextResponse.json({
         ebookSourcesEnabled: true,

@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, AuthenticatedRequest } from '@/lib/middleware/auth';
 import { prisma } from '@/lib/db';
+import { findVisibleEbookRequest } from '@/lib/services/ebook-visibility.service';
 import { getConfigService } from '@/lib/services/config.service';
 import { getProwlarrService } from '@/lib/integrations/prowlarr.service';
 import { rankEbookTorrents, RankedEbookTorrent } from '@/lib/utils/ranking-algorithm';
@@ -195,15 +196,12 @@ export async function POST(
         logger.info(`Created audiobook ${audiobook.id} for "${audibleData.title}"`);
       }
 
+      if (!req.user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+
       // Check for existing non-retryable ebook request
-      const existingEbookRequest = await prisma.request.findFirst({
-        where: {
-          audiobookId: audiobook.id,
-          type: 'ebook',
-          deletedAt: null,
-        },
-        orderBy: { createdAt: 'desc' },
-      });
+      const existingEbookRequest = await findVisibleEbookRequest(audiobook.id, req.user.id);
 
       if (existingEbookRequest &&
           ACTIVE_EBOOK_STATUSES.includes(existingEbookRequest.status) &&
